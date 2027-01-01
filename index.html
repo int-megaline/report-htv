@@ -1076,13 +1076,17 @@ const fleetCount = document.getElementById('fleet-count');
 
 let FLEET = [];
 const FTYPE = {D:'Deck Carrier', S:'Semi-Sub', H:'Heavy Lift'};
-const FSRC = {I:'내부 목록', C:'중국선급(CCS)', W:'공개 자료'};
+const FSRC = {I:'내부 목록', C:'중국선급(CCS)', B:'인니선급(BKI)', V:'BV선급', W:'선사·조선소 자료'};
+const FURL = {C:'https://www.ccs.org.cn/ccswzen/internationalShipsList?columnid=201900002000000123', B:'https://www.bki.co.id/our-services/classification/ship-register', V:'https://marine-offshore.bureauveritas.com/bv-fleet/'};
 /* 선박 목록은 이 파일에 포함하지 않음. 로그인 후 Firestore(htv_private/fleet)에서 받아 표시함 */
 window.htvFleet = {
-  load: function(text){
-    const n = s => s === '' ? null : Number(s);
+  /* upd: 제원 보완분. 행마다 선명|LOA|폭|깊이|흘수|선급|IMO|출처 */
+  load: function(text, upd){
+    const n = s => s === '' ? null : Number(s), U = {};
+    (upd || '').split('~').filter(Boolean).forEach(function(l){ const r = l.split('|'); U[r[0]] = r; });
     FLEET = text.split('~').filter(Boolean).map(function(l){
       const c = l.split('|'); while(c.length < 14) c.push('');
+      const u = U[c[0]]; if(u){ for(let i = 1; i < 5; i++) c[i+4] = u[i]; if(u[5]) c[9] = u[5]; if(u[6]) c[10] = u[6]; c[11] = u[7]; }
       const ym = /^(\d\d)(0[1-9]|1[0-2])$/.exec(c[3]); if(ym) c[3] = (ym[1] > '40' ? '19' : '20') + ym[1] + '-' + ym[2];
       if(c[2] === '?') c[2] = '미상(중국)';
       c[13] = c[13] === '?' ? '확인 필요' : c[13].replace(/^=/, '전 ');
@@ -1114,7 +1118,7 @@ function renderFleetTable(){
         if(v.own){ const t=document.createElement('span'); t.className='pill own'; t.textContent='자사'; td.appendChild(t); }
         if(v.note){ const t=document.createElement('span'); t.className='vnote'; t.textContent=v.note; td.appendChild(t); } }
       if(i>=3&&i<=8) td.style.fontVariantNumeric='tabular-nums';
-      if(i===11) td.className='status-tag';
+      if(i===11){ td.className='status-tag'; if(FURL[v.src]){ const a=document.createElement('a'); a.href=FURL[v.src]; a.target='_blank'; a.rel='noopener'; a.textContent=c[1]; td.replaceChildren(a); } }
       tr.appendChild(td);
     });
     frag.appendChild(tr);
@@ -1282,7 +1286,7 @@ totop.addEventListener('click', function(){ window.scrollTo({top:0, behavior: re
       setAuthedHint(true);
       window.htvFleet.clear("선박 목록 불러오는 중");
       firebase.firestore().doc("htv_private/fleet").get().then(function (s) {
-        if (auth.currentUser && s.exists) window.htvFleet.load(["p1","p2","p3","p4","p5","p6"].map(function (k) { return s.get(k); }).join("~"));
+        if (auth.currentUser && s.exists) window.htvFleet.load(["p1","p2","p3","p4","p5","p6"].map(function (k) { return s.get(k); }).join("~"), s.get("u"));
         else window.htvFleet.clear("선박 목록을 찾을 수 없음.");
       }).catch(function (e) {
         console.error("fleet load", e.code || e);
